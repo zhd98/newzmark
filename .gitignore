@@ -1,0 +1,10 @@
+/target
+**/*.rs.bk
+.DS_Store
+crates/zmark_app/assets/helpers/zmark_mermaid
+
+# Local tool state (WorkBuddy notes and caches) never belongs in the repo.
+.workbuddy/
+
+# Promo films live outside git (backup: omarchy:~/Work/zmark)
+/promo/
