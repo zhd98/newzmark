@@ -387,6 +387,8 @@ impl WorkspaceView {
             parse_paused: false,
             drawer_closing: false,
             drawer_close_task: None,
+            outline_closing: false,
+            outline_close_task: None,
             settings_window: None,
             copied_code_hash: None,
             last_scroll_origin: None,

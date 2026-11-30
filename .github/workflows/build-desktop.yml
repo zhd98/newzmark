@@ -55,9 +55,10 @@ jobs:
           BASE=$(sed -n 's/^version = "\(.*\)"/\1/p' crates/zmark_app/Cargo.toml | head -n1)
           test -n "$BASE"
 
-          # Highest published release, if any. `|| true` keeps a first run with
-          # no releases from failing the step.
-          LATEST=$(gh release list --limit 100 --json tagName --jq '.[].tagName' \
+          # Highest existing tag. Draft releases have no tag yet, so a failed run
+          # never consumes a version number, and tagging over an existing tag is
+          # impossible by construction.
+          LATEST=$(git tag --list 'v*' \
                     | sed 's|^v||' \
                     | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' \
                     | sort -V | tail -n1 || true)
@@ -99,14 +100,17 @@ jobs:
           } > release-notes.md
           cat release-notes.md
 
-      - name: Create the release
+      - name: Create the release as a draft
         shell: bash
         env:
           TAG: ${{ steps.version.outputs.tag }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           set -euo pipefail
+          # Draft first: if any platform fails to build, nothing appears on the
+          # Releases page and the version number stays unused.
           gh release create "$TAG" \
+            --draft \
             --title "ZMark $VERSION" \
             --notes-file release-notes.md \
             --target "$GITHUB_SHA"
@@ -271,3 +275,22 @@ jobs:
           fi
           printf 'Uploading %s\n' "${files[@]}"
           gh release upload "$TAG" "${files[@]}" --clobber
+
+  publish:
+    name: Publish release
+    needs: [prepare, build]
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Publish the draft release
+        shell: bash
+        env:
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          set -euo pipefail
+          # Reachable only when every platform job succeeded, so a published
+          # release always has its full asset set.
+          gh release edit "$TAG" --draft=false --latest
+          gh release view "$TAG" --json tagName,assets \
+            --jq '"published \(.tagName) with \(.assets | length) assets"'
