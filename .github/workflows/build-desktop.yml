@@ -107,6 +107,13 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           set -euo pipefail
+          # A failed run leaves its draft behind and the version number is then
+          # reused, so drop the stale draft before creating the new one.
+          EXISTING_DRAFT=$(gh release view "$TAG" --json isDraft --jq '.isDraft' 2>/dev/null || echo false)
+          if [ "$EXISTING_DRAFT" = "true" ]; then
+            echo "Removing the draft left by a previous failed run."
+            gh release delete "$TAG" --yes
+          fi
           # Draft first: if any platform fails to build, nothing appears on the
           # Releases page and the version number stays unused.
           gh release create "$TAG" \
@@ -263,12 +270,21 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
           TAG="v${ZMARK_VERSION}"
-          shopt -s nullglob
-          files=(ZMark-*.zip ZMark-*.zip.sha256 \
-                 ZMark-*.dmg ZMark-*.dmg.sha256 \
-                 ZMark-*-setup.exe ZMark-*-setup.exe.sha256 \
-                 ZMark-*.tar.gz ZMark-*.deb SHA256SUMS-linux)
+          # Collect whatever this platform produced. A fixed glob list breaks on
+          # platforms that do not produce every asset (Windows has no
+          # SHA256SUMS-linux), so filter real files instead.
+          shopt -s nullglob 2>/dev/null || true
+          files=()
+          for f in ZMark-*; do
+            if [ -f "$f" ]; then
+              files+=("$f")
+            fi
+          done
+          if [ -f SHA256SUMS-linux ]; then
+            files+=("SHA256SUMS-linux")
+          fi
           if [ ${#files[@]} -eq 0 ]; then
             echo "error: no release assets were produced" >&2
             exit 1
